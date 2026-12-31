@@ -28,6 +28,7 @@ const PAYMENT_LABELS = {
 // --- Browser LocalStorage CSV Fallback (for GitHub Pages static hosting) ---
 const LS_KEYS = {
   products: 'home_shop_pos_products_v1',
+  productsCsvRaw: 'home_shop_pos_products_csv_raw_v1',
   transactions: 'home_shop_pos_transactions_v1',
   items: 'home_shop_pos_transaction_items_v1',
 };
@@ -62,27 +63,35 @@ const TRANSACTION_ITEM_HEADERS = [
 ];
 
 async function loadInitialProductsFromCSV() {
-  if (localStorage.getItem(LS_KEYS.products)) return;
   try {
-    const res = await fetch('./data/products.csv', { cache: 'no-store' });
+    const res = await fetch(`./data/products.csv?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) throw new Error('CSV not found');
     const text = await res.text();
-    const rows = parseCSVBrowser(text)
-      .filter((row) => String(row.name || '').trim())
-      .map((row, idx) => ({
-        id: row.id || 'P' + String(idx + 1).padStart(3, '0'),
-        sku: String(row.sku || '').trim(),
-        name: String(row.name || '').trim(),
-        category: String(row.category || 'ทั่วไป').trim() || 'ทั่วไป',
-        cost: Number(row.cost) || 0,
-        price: Number(row.price) || 0,
-        stock: Math.max(0, Math.floor(Number(row.stock) || 0)),
-        unit: String(row.unit || 'ชิ้น').trim() || 'ชิ้น',
-        updated_at: row.updated_at || new Date().toISOString(),
-      }));
-    lsWrite(LS_KEYS.products, rows);
+    const prevRaw = localStorage.getItem(LS_KEYS.productsCsvRaw);
+    const hasLocal = localStorage.getItem(LS_KEYS.products) !== null;
+
+    // Reload from CSV on first load OR whenever the deployed products.csv file has changed
+    if (!hasLocal || prevRaw !== text) {
+      const rows = parseCSVBrowser(text)
+        .filter((row) => String(row.name || '').trim())
+        .map((row, idx) => ({
+          id: row.id || 'P' + String(idx + 1).padStart(3, '0'),
+          sku: String(row.sku || '').trim(),
+          name: String(row.name || '').trim(),
+          category: String(row.category || 'ทั่วไป').trim() || 'ทั่วไป',
+          cost: Number(row.cost) || 0,
+          price: Number(row.price) || 0,
+          stock: Math.max(0, Math.floor(Number(row.stock) || 0)),
+          unit: String(row.unit || 'ชิ้น').trim() || 'ชิ้น',
+          updated_at: row.updated_at || new Date().toISOString(),
+        }));
+      lsWrite(LS_KEYS.products, rows);
+      localStorage.setItem(LS_KEYS.productsCsvRaw, text);
+    }
   } catch {
-    lsWrite(LS_KEYS.products, []);
+    if (localStorage.getItem(LS_KEYS.products) === null) {
+      lsWrite(LS_KEYS.products, []);
+    }
   }
 }
 
